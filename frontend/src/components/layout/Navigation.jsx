@@ -1,6 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Link, useLocation } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import { Menu, X, Hexagon, ChevronRight, User } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 
@@ -11,10 +11,26 @@ const navLinks = [
   { name: "Transparency", href: "/dashboard" }
 ];
 
+/**
+ * Scroll to a hash target element smoothly.
+ * Returns true if the element was found and scrolled to.
+ */
+function scrollToHash(hash) {
+  if (!hash) return false;
+  const id = hash.replace("#", "");
+  const el = document.getElementById(id);
+  if (el) {
+    el.scrollIntoView({ behavior: "smooth", block: "start" });
+    return true;
+  }
+  return false;
+}
+
 export default function Navigation() {
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
+  const navigate = useNavigate();
   const { user, isAuthenticated } = useAuth();
 
   useEffect(() => {
@@ -23,7 +39,43 @@ export default function Navigation() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  // When navigating from another page with a hash (e.g. /other -> /#features),
+  // scroll to the target once the DOM has rendered.
+  useEffect(() => {
+    if (location.hash) {
+      // Small delay to let the page render first
+      const timer = setTimeout(() => scrollToHash(location.hash), 100);
+      return () => clearTimeout(timer);
+    }
+  }, [location]);
+
   const isHome = location.pathname === "/";
+
+  /**
+   * Handle clicks on nav links that may contain hash targets (e.g. "/#features").
+   * - If the link has a hash and we're already on the target page, scroll smoothly.
+   * - Otherwise, navigate first; the useEffect above will handle scrolling after render.
+   */
+  const handleNavClick = useCallback(
+    (e, href) => {
+      // Parse the href to extract pathname and hash
+      const [pathname, hash] = href.split("#");
+      const targetPath = pathname || "/";
+
+      if (hash) {
+        e.preventDefault();
+        if (location.pathname === targetPath) {
+          // Already on the right page — just scroll
+          scrollToHash(`#${hash}`);
+        } else {
+          // Navigate to the page; the useEffect will scroll after render
+          navigate(`${targetPath}#${hash}`);
+        }
+      }
+      // For non-hash links, let <Link> handle it normally
+    },
+    [location.pathname, navigate]
+  );
 
   return <>
       <motion.nav
@@ -46,6 +98,7 @@ export default function Navigation() {
             {navLinks.map((link) => <Link
     key={link.name}
     to={link.href}
+    onClick={(e) => handleNavClick(e, link.href)}
     className={`text-sm font-medium tracking-wide uppercase transition-colors hover:text-primary ${isScrolled || !isHome ? "text-slate-600" : "text-white/80"}`}
   >
                 {link.name}
@@ -87,7 +140,10 @@ export default function Navigation() {
               {navLinks.map((link) => <Link
     key={link.name}
     to={link.href}
-    onClick={() => setMobileOpen(false)}
+    onClick={(e) => {
+      setMobileOpen(false);
+      handleNavClick(e, link.href);
+    }}
     className="flex items-center justify-between py-3 border-b border-slate-100 text-slate-700 font-medium"
   >
                   {link.name}
